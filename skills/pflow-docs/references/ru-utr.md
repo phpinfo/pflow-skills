@@ -1,8 +1,7 @@
 # УТР by ГОСТ Р 58049-2017
 
 Simplified Technical Russian (упрощённый технический русский, УТР) is section 8.2 of ГОСТ Р 58049-2017, a controlled
-language for aviation operating docs. Read it when `SKILL.md` and `ru.md` leave a phrasing or formatting question open;
-where they differ, they win.
+language for aviation operating docs. Where it differs from `SKILL.md` and `ru.md`, they win.
 
 Words. One term per object in the whole text, no synonyms; approved terms and abbreviations go into the glossary. No
 foreign word when a Russian one exists, no slang, jargon, metaphors or comparisons. Do not drop words if the meaning can
