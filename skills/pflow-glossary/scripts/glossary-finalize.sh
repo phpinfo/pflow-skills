@@ -71,7 +71,8 @@ fail() { emit_error "lint" 1 "line $1: $2"; exit 1; }
 out=""          # rebuilt document
 rows_buf=""     # rows of the current table, "sortkey<TAB>row" per line
 in_table=0; expect_sep=0; n=0; h1=0; tables=0; total_rows=0
-terms_lower=(); avoid_lower=(); avoid_lines=()
+terms_lower=(); codes=(); avoid_lower=(); avoid_lines=()
+max_def=120
 flush_table() {
 	[[ -z "$rows_buf" ]] && { in_table=0; return; }
 	local sorted
@@ -122,8 +123,12 @@ while IFS= read -r line || [[ -n "$line" ]]; do
 		tl="$(lower "$term")"
 		for x in "${terms_lower[@]:-}"; do [[ "$x" == "$tl" ]] && fail "$n" "duplicate Term '$term'"; done
 		terms_lower+=("$tl")
-		[[ "$code" =~ ^\`[A-Za-z][A-Za-z0-9_]*\`$ || "$code" == "—" ]] \
-			|| fail "$n" "Code must be a backticked identifier (\`Invoice\`, \`SKU\`) or — when the term never appears in code"
+		[[ "$code" =~ ^\`[a-z][a-z0-9]*(_[a-z0-9]+)*\`$ || "$code" == "—" ]] \
+			|| fail "$n" "Code must be a backticked snake_case identifier (\`invoice\`, \`daily_portion\`) or —"
+		if [[ "$code" != "—" ]]; then
+			for x in "${codes[@]:-}"; do [[ "$x" == "$code" ]] && fail "$n" "duplicate Code $code"; done
+			codes+=("$code")
+		fi
 		[[ -z "$def" ]] && fail "$n" "empty Definition"
 		[[ "$def" =~ [.!?]$ ]] || fail "$n" "Definition must end with a period"
 		dl="$(lower "$def")"
@@ -132,6 +137,12 @@ while IFS= read -r line || [[ -n "$line" ]]; do
 		fi
 		if printf '%s' "$def" | grep -qE '[.!?][[:space:]]+[[:upper:]]|[.!?][[:space:]]+[А-ЯЁ]'; then
 			add_warning "long" "$n" "Definition has more than one sentence — keep the one that says what the thing is"
+		fi
+		# Character count without locale support: drop UTF-8 continuation bytes, count the rest.
+		def_len="$(printf '%s' "$def" | LC_ALL=C tr -d '\200-\277' | wc -c | tr -d ' ')"
+		if (( def_len > max_def )); then
+			msg="Definition has $def_len characters (max $max_def) — keep the kind of thing and what sets it apart;"
+			add_warning "long" "$n" "$msg numbers, lists and mechanics stay in the docs"
 		fi
 		meta_re='^(this is|it is|is when|is where|это когда|это то|означает|refers to|означает,)'
 		if printf '%s' "$dl" | grep -qE "$meta_re"; then
@@ -176,7 +187,8 @@ fi
 
 # --- AGENTS.md / CLAUDE.md pointer -------------------------------------------
 rule="- Use the terms and \`Code\` identifiers from \`$path\` in code, docs and messages;"
-rule+=" never introduce a synonym — add the term to the glossary instead."
+rule+=" never introduce a synonym — add the term to the glossary instead. Names in code keep the words of the"
+rule+=" \`snake_case\` Code and change only the case the language requires."
 agents_res="skipped"; claude_res="skipped"
 if [[ "$agents_mode" == "auto" ]]; then
 	pointer() { # file -> absent|present|appended|error
